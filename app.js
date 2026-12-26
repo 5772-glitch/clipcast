@@ -66,7 +66,13 @@ function navigate(view){
     renderProjects();
     document.getElementById('newProjectBtn').addEventListener('click',openModal);
   } else if(view==='audio'){
-    renderAudioEditor(item);
+    try {
+      renderAudioEditor(item);
+    } catch (error) {
+      console.error('CLIPCAST Audio Editor error:', error);
+      root.innerHTML = `<div class="view-header"><div class="eyebrow">AUDIO EDITOR</div><h1>Audio Editor</h1><p>We couldn't load the audio workspace.</p></div><div class="feature-panel"><h2>Something went wrong</h2><p id="audioErrorText">${escapeHtml(error && error.message ? error.message : 'Unknown error')}</p><button class="primary-button" id="audioRetry">Try again</button></div>`;
+      document.getElementById('audioRetry')?.addEventListener('click', () => navigate('audio'));
+    }
   } else if(view==='podcast'){
     renderPodcastStudio(item);
   } else {
@@ -147,7 +153,7 @@ function renderAudioEditor(item){
   <div class="audio-timeline-footer"><span id="audioTrackCount">0 tracks</span><span>Audio files stay in this browser session.</span></div></section>
   <div class="podcast-note"><span>✦</span><div><strong>Getting started</strong><p>Add multiple recordings or music files, then use each track’s volume and mute controls to shape your mix. Export and advanced editing can be added next.</p></div></div>`;
   document.getElementById('addAudioTrack').addEventListener('click',()=>document.getElementById('audioFileInput').click());
-  document.getElementById('emptyAddAudio').addEventListener('click',()=>document.getElementById('audioFileInput').click());
+  document.getElementById('emptyAddAudio')?.addEventListener('click',()=>document.getElementById('audioFileInput')?.click());
   document.getElementById('audioFileInput').addEventListener('change',e=>addAudioFiles(e.target.files));
   document.getElementById('audioPlay').addEventListener('click',toggleAudioPlayback);
   document.getElementById('audioPlaySmall').addEventListener('click',toggleAudioPlayback);
