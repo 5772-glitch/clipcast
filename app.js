@@ -248,7 +248,7 @@ function toggleAudioPlayback(){
   if(audioPosition>=audioTotalDuration())audioPosition=0;
   audioPlaying=true;audioStartedAt=performance.now()-audioPosition*1000;
   const master=Number(document.getElementById('masterVolume')?.value??1);
-  audioTracks.forEach(t=>{t.audio.currentTime=Math.min(audioPosition,t.duration||0);t.audio.volume=master*(t.muted?0:t.volume);if(t.duration>audioPosition)t.audio.play().catch(()=>{});});
+  audioTracks.forEach(t=>{t.audio.pause();const localPosition=Math.max(0,audioPosition-(t.offset||0));t.audio.currentTime=Math.min(localPosition,t.duration||0);t.audio.volume=master*(t.muted?0:t.volume);if(audioPosition>=(t.offset||0)&&localPosition<(t.duration||0))t.audio.play().catch(()=>{});});
   const play=document.getElementById('audioPlay'),small=document.getElementById('audioPlaySmall');
   if(play)play.textContent='Ⅱ Pause';if(small)small.textContent='Ⅱ';
   updateAudioClock();
@@ -267,6 +267,8 @@ function stopAudioPlayback(){
 function updateAudioClock(){
   if(!audioPlaying)return;
   audioPosition=Math.min(audioTotalDuration(),(performance.now()-audioStartedAt)/1000);
+  const master=Number(document.getElementById('masterVolume')?.value??1);
+  audioTracks.forEach(t=>{const start=t.offset||0;const localPosition=audioPosition-start;const active=localPosition>=0&&localPosition<(t.duration||0);if(active){if(Math.abs((t.audio.currentTime||0)-localPosition)>0.3)t.audio.currentTime=localPosition;t.audio.volume=master*(t.muted?0:t.volume);if(t.audio.paused)t.audio.play().catch(()=>{});}else if(!t.audio.paused)t.audio.pause();});
   updateAudioDisplay();
   if(audioPosition>=audioTotalDuration()){stopAudioPlayback();return;}
   audioFrame=requestAnimationFrame(updateAudioClock);
