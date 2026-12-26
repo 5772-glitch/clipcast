@@ -2,7 +2,8 @@ const root = document.getElementById('viewRoot');
 const modal = document.getElementById('projectModal');
 const projectGrid = document.getElementById('projectGrid');
 let selectedType = 'Podcast';
-let projects = [];
+let projects = JSON.parse(localStorage.getItem('clipcast-projects') || '[]');
+let episodes = JSON.parse(localStorage.getItem('clipcast-episodes') || '[]');
 let recorder = null;
 let recordingStream = null;
 let recordingChunks = [];
@@ -59,6 +60,8 @@ function navigate(view){
     root.innerHTML=`<div class="view-header"><div class="eyebrow">${item.eyebrow}</div><h1>${item.title}</h1><p>${item.desc}</p></div><div class="section-heading"><div><h2>All projects</h2><p>Your creative work</p></div><button class="primary-button" id="newProjectBtn">＋ New project</button></div><div class="project-grid" id="projectGrid"></div>`;
     renderProjects();
     document.getElementById('newProjectBtn').addEventListener('click',openModal);
+  } else if(view==='podcast'){
+    renderPodcastStudio(item);
   } else {
     root.innerHTML=`<div class="view-header"><div class="eyebrow">${item.eyebrow}</div><h1>${item.title}</h1><p>${item.desc}</p></div><div class="feature-panel"><h2>${item.heading}</h2><p>${item.body}</p><div class="feature-actions">${view==='recording'?'<button class="primary-button" id="recordButton">● Start recording</button><button class="secondary-button" id="stopButton" disabled>Stop recording</button>':view==='podcast'?'<button class="primary-button" id="podcastCreate">＋ New podcast project</button><button class="secondary-button" data-view="scripts">Open script writer</button>':view==='video'?'<button class="primary-button" id="videoCreate">＋ New video project</button><button class="secondary-button" data-view="media">Browse media library</button>':'<button class="primary-button" id="newProjectBtn">＋ New project</button>'}</div><div id="recordStatus" class="record-status"><span class="record-pulse" id="recordPulse"></span><span id="recordMessage">${view==='recording'?'Microphone is not recording.':'Workspace ready.'}</span></div><div id="recordDownload"></div></div>`;
     document.getElementById('newProjectBtn')?.addEventListener('click',openModal);
@@ -69,6 +72,62 @@ function navigate(view){
   }
   document.querySelector('.sidebar').classList.remove('open');
   window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function renderPodcastStudio(item){
+  root.innerHTML = `<div class="view-header"><div class="eyebrow">${item.eyebrow}</div><h1>${item.title}</h1><p>${item.desc}</p></div>
+  <div class="podcast-toolbar"><div><h2>Episode planner</h2><p>Build your show one episode at a time.</p></div><button class="primary-button" id="addEpisodeBtn">＋ New episode</button></div>
+  <div class="podcast-layout"><section class="panel episode-panel"><div class="panel-heading"><div><h3>Your episodes</h3><p id="episodeCount">0 episodes</p></div><span class="panel-menu">•••</span></div><div id="episodeList" class="episode-list"></div></section>
+  <section class="panel script-panel"><div class="panel-heading"><div><h3>Episode script</h3><p>Write and save your ideas as you go.</p></div><span class="save-indicator" id="scriptSaveState">Saved locally</span></div><input id="scriptTitle" class="script-title-input" placeholder="Episode title" maxlength="90"><textarea id="episodeScript" class="script-editor" placeholder="Start writing your intro, talking points, interview questions or outro..."></textarea><div class="script-footer"><span>Autosaves in this browser</span><span id="scriptWords">0 words</span></div></section></div>
+  <div class="podcast-note"><span>✦</span><div><strong>Creator tip</strong><p>Try outlining your intro, three main talking points and a short outro before you hit record.</p></div></div>`;
+  renderEpisodeList();
+  document.getElementById('addEpisodeBtn').addEventListener('click',createEpisode);
+  document.getElementById('scriptTitle').addEventListener('input',saveCurrentScript);
+  document.getElementById('episodeScript').addEventListener('input',saveCurrentScript);
+  document.getElementById('episodeList').addEventListener('click',e=>{
+    const button=e.target.closest('[data-episode]');
+    if(!button)return;
+    const episode=episodes.find(x=>x.id===button.dataset.episode);
+    if(episode){activeEpisodeId=episode.id;loadEpisodeScript();renderEpisodeList();}
+  });
+  loadEpisodeScript();
+}
+let activeEpisodeId = null;
+function renderEpisodeList(){
+  const list=document.getElementById('episodeList');
+  if(!list)return;
+  document.getElementById('episodeCount').textContent=episodes.length+' episode'+(episodes.length===1?'':'s');
+  if(!episodes.length){list.innerHTML='<div class="episode-empty"><span>◉</span><strong>No episodes yet</strong><small>Create your first episode to start planning.</small></div>';return;}
+  list.innerHTML=episodes.map((ep,index)=>`<button class="episode-row ${ep.id===activeEpisodeId?'selected':''}" data-episode="${ep.id}"><span class="episode-number">${String(index+1).padStart(2,'0')}</span><span class="episode-info"><strong>${escapeHtml(ep.title)}</strong><small>${escapeHtml(ep.status||'Idea')} · ${ep.script?ep.script.trim().split(/\\s+/).filter(Boolean).length+' words':'No script yet'}</small></span><span class="episode-chevron">›</span></button>`).join('');
+}
+function createEpisode(){
+  const title=prompt('Name your new episode:','New episode');
+  if(!title||!title.trim())return;
+  const episode={id:Date.now().toString(),title:title.trim(),script:'',status:'Idea'};
+  episodes.unshift(episode);activeEpisodeId=episode.id;
+  localStorage.setItem('clipcast-episodes',JSON.stringify(episodes));
+  renderEpisodeList();loadEpisodeScript();
+}
+function loadEpisodeScript(){
+  const title=document.getElementById('scriptTitle'),script=document.getElementById('episodeScript');
+  if(!title||!script)return;
+  const episode=episodes.find(x=>x.id===activeEpisodeId);
+  title.value=episode?.title||'';
+  script.value=episode?.script||'';
+  updateScriptWords();
+}
+function saveCurrentScript(){
+  const episode=episodes.find(x=>x.id===activeEpisodeId);
+  if(!episode)return;
+  episode.title=document.getElementById('scriptTitle').value;
+  episode.script=document.getElementById('episodeScript').value;
+  localStorage.setItem('clipcast-episodes',JSON.stringify(episodes));
+  const state=document.getElementById('scriptSaveState');if(state)state.textContent='Saved locally';
+  updateScriptWords();renderEpisodeList();
+}
+function updateScriptWords(){
+  const field=document.getElementById('episodeScript'),count=document.getElementById('scriptWords');
+  if(field&&count)count.textContent=field.value.trim()?field.value.trim().split(/\\s+/).length+' words':'0 words';
 }
 
 function bindDynamicButtons(){
@@ -91,7 +150,8 @@ document.getElementById('createProjectConfirm').addEventListener('click',()=>{
   const input=document.getElementById('projectName');
   const name=input.value.trim();
   if(!name){input.focus();input.placeholder='Please enter a project name';return;}
-  projects.unshift({name,type:selectedType});
+  projects.unshift({name,type:selectedType,createdAt:new Date().toISOString()});
+  localStorage.setItem('clipcast-projects',JSON.stringify(projects));
   input.value='';closeModal();navigate('projects');
 });
 
