@@ -128,7 +128,7 @@ function stopRecording(){
   const stop=document.getElementById('stopButton');if(stop)stop.disabled=true;
 }
 
-document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>navigate(button.dataset.view)));
+document.addEventListener('click',event=>{const button=event.target.closest('[data-view]');if(button){event.preventDefault();navigate(button.dataset.view);}});
 document.getElementById('mobileMenu').addEventListener('click',()=>document.querySelector('.sidebar').classList.toggle('open'));
 renderProjects();
 bindDynamicButtons();
