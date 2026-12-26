@@ -15,6 +15,8 @@ let audioPosition = 0;
 let audioStartedAt = 0;
 let audioFrame = null;
 let waveformAudioContext = null;
+let selectedAudioTrackId = null;
+let audioUndoStack = [];
 
 const viewContent = {
   dashboard: null,
@@ -148,7 +150,7 @@ function updateScriptWords(){
 function renderAudioEditor(item){
   root.innerHTML = `<div class="view-header"><div class="eyebrow">${item.eyebrow}</div><h1>${item.title}</h1><p>${item.desc}</p></div>
   <div class="audio-toolbar"><div><h2>Multitrack workspace</h2><p>Import audio files and arrange your sound.</p></div><div class="audio-toolbar-actions"><input id="audioFileInput" type="file" accept="audio/*" multiple hidden><button class="secondary-button" id="addAudioTrack">＋ Add audio</button><button class="primary-button" id="audioPlay">▶ Play</button></div></div>
-  <section class="panel audio-editor-panel"><div class="audio-transport"><button class="transport-button" id="audioStop" title="Stop">■</button><button class="transport-button play-transport" id="audioPlaySmall" title="Play">▶</button><span class="audio-time" id="audioTime">00:00</span><span class="audio-time-separator">/</span><span class="audio-time" id="audioDuration">00:00</span><div class="audio-master-volume"><span>MASTER</span><input id="masterVolume" type="range" min="0" max="1" step="0.01" value="1"></div></div>
+  <section class="panel audio-editor-panel"><div class="audio-transport"><button class="transport-button" id="audioStop" title="Stop">■</button><button class="transport-button play-transport" id="audioPlaySmall" title="Play">▶</button><span class="audio-time" id="audioTime">00:00</span><span class="audio-time-separator">/</span><span class="audio-time" id="audioDuration">00:00</span><input id="audioSeek" class="audio-seek" aria-label="Timeline position" type="range" min="0" max="1000" value="0"><button class="secondary-button audio-edit-button" id="splitAudio" disabled>Split</button><button class="secondary-button audio-edit-button" id="deleteAudioPart" disabled>Delete part</button><button class="secondary-button audio-edit-button" id="undoAudio" disabled>Undo</button><div class="audio-master-volume"><span>MASTER</span><input id="masterVolume" type="range" min="0" max="1" step="0.01" value="1"></div></div>
   <div class="audio-ruler"><span>TRACKS</span><div class="ruler-line"><span>0:00</span><span>0:30</span><span>1:00</span><span>1:30</span><span>2:00</span></div></div>
   <div id="audioTrackList" class="audio-track-list"><div class="audio-empty"><span>♫</span><strong>Your timeline is empty</strong><small>Add one or more audio files to start building your mix.</small><button class="outline-button" id="emptyAddAudio">＋ Import audio files</button></div></div>
   <div class="audio-timeline-footer"><span id="audioTrackCount">0 tracks</span><span>Audio files stay in this browser session.</span></div></section>
@@ -159,6 +161,10 @@ function renderAudioEditor(item){
   document.getElementById('audioPlay').addEventListener('click',toggleAudioPlayback);
   document.getElementById('audioPlaySmall').addEventListener('click',toggleAudioPlayback);
   document.getElementById('audioStop').addEventListener('click',stopAudioPlayback);
+  document.getElementById('audioSeek').addEventListener('input',e=>{pauseAudioPlayback();audioPosition=(Number(e.target.value)/1000)*audioTotalDuration();updateAudioDisplay();});
+  document.getElementById('splitAudio').addEventListener('click',splitSelectedAudioTrack);
+  document.getElementById('deleteAudioPart').addEventListener('click',deleteSelectedAudioPart);
+  document.getElementById('undoAudio').addEventListener('click',undoAudioEdit);
   document.getElementById('masterVolume').addEventListener('input',e=>audioTracks.forEach(t=>{t.audio.volume=Number(e.target.value)*(t.muted?0:t.volume);}));
   renderAudioTracks();
 }
@@ -168,8 +174,8 @@ function addAudioFiles(files){
     const url=URL.createObjectURL(file);
     const audio=new Audio(url);
     audio.preload='metadata';
-    const track={id:Date.now().toString()+Math.random().toString(16).slice(2),name:file.name,url,audio,duration:0,offset:0,volume:1,muted:false,waveform:null};
-    audio.addEventListener('loadedmetadata',()=>{track.duration=Number.isFinite(audio.duration)?audio.duration:0;renderAudioTracks();});
+    const track={id:Date.now().toString()+Math.random().toString(16).slice(2),name:file.name,url,audio,duration:0,sourceStart:0,sourceEnd:null,offset:0,volume:1,muted:false,waveform:null};
+    audio.addEventListener('loadedmetadata',()=>{track.duration=Number.isFinite(audio.duration)?audio.duration:0;track.sourceEnd=track.duration;renderAudioTracks();});
     createWaveform(file,track);
     audio.addEventListener('error',()=>{});
     audioTracks.push(track);
@@ -215,6 +221,8 @@ function renderAudioTracks(){
   const count=document.getElementById('audioTrackCount');
   const duration=document.getElementById('audioDuration');
   if(count)count.textContent=audioTracks.length+' track'+(audioTracks.length===1?'':'s');
+  const seek=document.getElementById('audioSeek');if(seek){seek.max='1000';seek.value=audioTotalDuration()?String(Math.round(audioPosition/audioTotalDuration()*1000)):'0';}
+  const selected=audioTracks.some(t=>t.id===selectedAudioTrackId);const splitButton=document.getElementById('splitAudio');const deleteButton=document.getElementById('deleteAudioPart');const undoButton=document.getElementById('undoAudio');if(splitButton)splitButton.disabled=!selected;if(deleteButton)deleteButton.disabled=!selected;if(undoButton)undoButton.disabled=!audioUndoStack.length;
   if(duration)duration.textContent=formatAudioTime(audioTotalDuration());
   const ruler=document.querySelector('.ruler-line');
   if(ruler){const scale=Math.max(audioTotalDuration(),30);ruler.innerHTML=Array.from({length:5},(_,i)=>'<span>'+formatAudioTime(scale*i/4)+'</span>').join('');}
@@ -227,19 +235,48 @@ function renderAudioTracks(){
   list.innerHTML=audioTracks.map((t,i)=>{
     const width=Math.max(8,Math.min(100,(t.duration/total)*100));
     const left=Math.max(0,Math.min(100-width,((t.offset||0)/total)*100));
-    return `<div class="audio-track-row" data-track="${t.id}"><div class="audio-track-controls"><div class="audio-track-name"><span class="track-number">${String(i+1).padStart(2,'0')}</span><span title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</span></div><div class="track-control-line"><button class="track-toggle ${t.muted?'muted':''}" data-mute="${t.id}">${t.muted?'MUTED':'MUTE'}</button><input aria-label="Track volume" data-volume="${t.id}" type="range" min="0" max="1" step="0.01" value="${t.volume}"><button class="track-remove" data-remove="${t.id}" title="Remove track">×</button></div></div><div class="audio-clip-lane"><div class="audio-clip" data-move="${t.id}" title="Drag to move this clip" style="left:${left}%;width:${width}%"><canvas class="waveform-canvas" data-waveform="${t.id}" aria-label="Waveform for ${escapeHtml(t.name)}"></canvas><span>♫ ${escapeHtml(t.name)}</span><small>${formatAudioTime(t.duration)} · starts ${formatAudioTime(t.offset||0)}</small></div></div></div>`;
+    return `<div class="audio-track-row ${t.id===selectedAudioTrackId?"selected-audio-track":""}" data-track="${t.id}"><div class="audio-track-controls"><div class="audio-track-name"><span class="track-number">${String(i+1).padStart(2,'0')}</span><span title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</span></div><div class="track-control-line"><button class="track-toggle ${t.muted?'muted':''}" data-mute="${t.id}">${t.muted?'MUTED':'MUTE'}</button><input aria-label="Track volume" data-volume="${t.id}" type="range" min="0" max="1" step="0.01" value="${t.volume}"><button class="track-remove" data-remove="${t.id}" title="Remove track">×</button></div></div><div class="audio-clip-lane"><div class="audio-clip ${t.id===selectedAudioTrackId?"selected-audio-clip":""}" data-select="${t.id}" data-move="${t.id}" title="Drag to move this clip" style="left:${left}%;width:${width}%"><canvas class="waveform-canvas" data-waveform="${t.id}" aria-label="Waveform for ${escapeHtml(t.name)}"></canvas><span>♫ ${escapeHtml(t.name)}</span><small>${formatAudioTime(t.duration)} · starts ${formatAudioTime(t.offset||0)}</small></div></div></div>`;
   }).join('');
+  list.querySelectorAll('[data-select]').forEach(clip=>clip.addEventListener('click',event=>{if(event.target.closest('button'))return;selectedAudioTrackId=clip.dataset.select;renderAudioTracks();}));
   list.querySelectorAll('[data-mute]').forEach(b=>b.addEventListener('click',()=>{const t=audioTracks.find(x=>x.id===b.dataset.mute);if(t){t.muted=!t.muted;t.audio.volume=t.muted?0:t.volume;renderAudioTracks();}}));
   list.querySelectorAll('[data-volume]').forEach(input=>input.addEventListener('input',()=>{const t=audioTracks.find(x=>x.id===input.dataset.volume);if(t){t.volume=Number(input.value);t.audio.volume=t.muted?0:t.volume;}}));
   list.querySelectorAll('[data-remove]').forEach(b=>b.addEventListener('click',()=>removeAudioTrack(b.dataset.remove)));
   list.querySelectorAll('[data-move]').forEach(clip=>{clip.addEventListener('pointerdown',event=>{const track=audioTracks.find(x=>x.id===clip.dataset.move);if(!track)return;const lane=clip.parentElement;const startX=event.clientX;const startOffset=track.offset||0;const secondsPerPixel=Math.max(audioTotalDuration(),30)/Math.max(1,lane.clientWidth);clip.setPointerCapture(event.pointerId);const move=e=>{track.offset=Math.max(0,startOffset+(e.clientX-startX)*secondsPerPixel);const scale=Math.max(audioTotalDuration(),30);clip.style.left=Math.min(100,(track.offset/scale)*100)+'%';const small=clip.querySelector('small');if(small)small.textContent=formatAudioTime(track.duration)+' · starts '+formatAudioTime(track.offset);};const end=()=>{clip.removeEventListener('pointermove',move);clip.removeEventListener('pointerup',end);clip.removeEventListener('pointercancel',end);renderAudioTracks();};clip.addEventListener('pointermove',move);clip.addEventListener('pointerup',end);clip.addEventListener('pointercancel',end);});});
   requestAnimationFrame(drawAudioWaveforms);
 }
+function splitSelectedAudioTrack(){
+  const track=audioTracks.find(t=>t.id===selectedAudioTrackId);if(!track)return;
+  const cutAt=audioPosition-(track.offset||0);
+  if(cutAt<=0.05||cutAt>=track.duration-0.05){alert('Move the playhead inside the selected clip before splitting.');return;}
+  const old={duration:track.duration,sourceEnd:track.sourceEnd,waveform:track.waveform};
+  const peaks=track.waveform||[];
+  const splitIndex=Math.max(1,Math.min(peaks.length-1||1,Math.round((cutAt/track.duration)*(peaks.length||180))));
+  const rightAudio=new Audio(track.url);rightAudio.preload='auto';
+  const right={...track,id:Date.now().toString()+Math.random().toString(16).slice(2),name:track.name+' (part 2)',audio:rightAudio,duration:track.duration-cutAt,sourceStart:(track.sourceStart||0)+cutAt,sourceEnd:track.sourceEnd,offset:(track.offset||0)+cutAt,waveform:peaks.length?peaks.slice(splitIndex):null};
+  track.duration=cutAt;track.sourceEnd=(track.sourceStart||0)+cutAt;track.waveform=peaks.length?peaks.slice(0,splitIndex):null;
+  const index=audioTracks.indexOf(track);audioTracks.splice(index+1,0,right);
+  audioUndoStack.push({type:'split',track,old,right});selectedAudioTrackId=right.id;renderAudioTracks();
+}
+function deleteSelectedAudioPart(){
+  const index=audioTracks.findIndex(t=>t.id===selectedAudioTrackId);if(index<0)return;
+  const track=audioTracks[index];track.audio.pause();audioUndoStack.push({type:'delete',track,index});
+  audioTracks.splice(index,1);selectedAudioTrackId=audioTracks[Math.min(index,audioTracks.length-1)]?.id||null;renderAudioTracks();
+}
+function undoAudioEdit(){
+  const action=audioUndoStack.pop();if(!action)return;
+  if(action.type==='split'){
+    action.right.audio.pause();action.track.duration=action.old.duration;action.track.sourceEnd=action.old.sourceEnd;action.track.waveform=action.old.waveform;
+    audioTracks=audioTracks.filter(t=>t.id!==action.right.id);selectedAudioTrackId=action.track.id;
+  }else if(action.type==='delete'){
+    audioTracks.splice(Math.min(action.index,audioTracks.length),0,action.track);selectedAudioTrackId=action.track.id;
+  }
+  renderAudioTracks();
+}
 function removeAudioTrack(id){
   const track=audioTracks.find(t=>t.id===id);
   if(!track)return;
   track.audio.pause();URL.revokeObjectURL(track.url);
-  audioTracks=audioTracks.filter(t=>t.id!==id);
+  audioTracks=audioTracks.filter(t=>t.id!==id);if(selectedAudioTrackId===id)selectedAudioTrackId=null;
   renderAudioTracks();
 }
 function toggleAudioPlayback(){
@@ -248,7 +285,7 @@ function toggleAudioPlayback(){
   if(audioPosition>=audioTotalDuration())audioPosition=0;
   audioPlaying=true;audioStartedAt=performance.now()-audioPosition*1000;
   const master=Number(document.getElementById('masterVolume')?.value??1);
-  audioTracks.forEach(t=>{t.audio.pause();const localPosition=Math.max(0,audioPosition-(t.offset||0));t.audio.currentTime=Math.min(localPosition,t.duration||0);t.audio.volume=master*(t.muted?0:t.volume);if(audioPosition>=(t.offset||0)&&localPosition<(t.duration||0))t.audio.play().catch(()=>{});});
+  audioTracks.forEach(t=>{t.audio.pause();const localPosition=Math.max(0,audioPosition-(t.offset||0));t.audio.currentTime=Math.min((t.sourceStart||0)+localPosition,t.sourceEnd??(t.sourceStart||0)+(t.duration||0));t.audio.volume=master*(t.muted?0:t.volume);if(audioPosition>=(t.offset||0)&&localPosition<(t.duration||0))t.audio.play().catch(()=>{});});
   const play=document.getElementById('audioPlay'),small=document.getElementById('audioPlaySmall');
   if(play)play.textContent='Ⅱ Pause';if(small)small.textContent='Ⅱ';
   updateAudioClock();
@@ -268,7 +305,7 @@ function updateAudioClock(){
   if(!audioPlaying)return;
   audioPosition=Math.min(audioTotalDuration(),(performance.now()-audioStartedAt)/1000);
   const master=Number(document.getElementById('masterVolume')?.value??1);
-  audioTracks.forEach(t=>{const start=t.offset||0;const localPosition=audioPosition-start;const active=localPosition>=0&&localPosition<(t.duration||0);if(active){if(Math.abs((t.audio.currentTime||0)-localPosition)>0.3)t.audio.currentTime=localPosition;t.audio.volume=master*(t.muted?0:t.volume);if(t.audio.paused)t.audio.play().catch(()=>{});}else if(!t.audio.paused)t.audio.pause();});
+  audioTracks.forEach(t=>{const start=t.offset||0;const localPosition=audioPosition-start;const active=localPosition>=0&&localPosition<(t.duration||0);const sourcePosition=(t.sourceStart||0)+localPosition;if(active){if(Math.abs((t.audio.currentTime||0)-sourcePosition)>0.3)t.audio.currentTime=sourcePosition;t.audio.volume=master*(t.muted?0:t.volume);if(t.audio.paused)t.audio.play().catch(()=>{});}else if(!t.audio.paused)t.audio.pause();});
   updateAudioDisplay();
   if(audioPosition>=audioTotalDuration()){stopAudioPlayback();return;}
   audioFrame=requestAnimationFrame(updateAudioClock);
@@ -276,6 +313,7 @@ function updateAudioClock(){
 function updateAudioDisplay(){
   const time=document.getElementById('audioTime');
   if(time)time.textContent=formatAudioTime(audioPosition);
+  const seek=document.getElementById('audioSeek');if(seek&&audioTotalDuration())seek.value=String(Math.round(audioPosition/audioTotalDuration()*1000));
 }
 
 function bindDynamicButtons(){
