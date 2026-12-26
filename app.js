@@ -9,6 +9,11 @@ let recordingStream = null;
 let recordingChunks = [];
 let recordingStartedAt = 0;
 let recordingTimer = null;
+let audioTracks = [];
+let audioPlaying = false;
+let audioPosition = 0;
+let audioStartedAt = 0;
+let audioFrame = null;
 
 const viewContent = {
   dashboard: null,
@@ -60,6 +65,8 @@ function navigate(view){
     root.innerHTML=`<div class="view-header"><div class="eyebrow">${item.eyebrow}</div><h1>${item.title}</h1><p>${item.desc}</p></div><div class="section-heading"><div><h2>All projects</h2><p>Your creative work</p></div><button class="primary-button" id="newProjectBtn">＋ New project</button></div><div class="project-grid" id="projectGrid"></div>`;
     renderProjects();
     document.getElementById('newProjectBtn').addEventListener('click',openModal);
+  } else if(view==='audio'){
+    renderAudioEditor(item);
   } else if(view==='podcast'){
     renderPodcastStudio(item);
   } else {
@@ -128,6 +135,105 @@ function saveCurrentScript(){
 function updateScriptWords(){
   const field=document.getElementById('episodeScript'),count=document.getElementById('scriptWords');
   if(field&&count)count.textContent=field.value.trim()?field.value.trim().split(/\\s+/).length+' words':'0 words';
+}
+
+
+function renderAudioEditor(item){
+  root.innerHTML = `<div class="view-header"><div class="eyebrow">${item.eyebrow}</div><h1>${item.title}</h1><p>${item.desc}</p></div>
+  <div class="audio-toolbar"><div><h2>Multitrack workspace</h2><p>Import audio files and arrange your sound.</p></div><div class="audio-toolbar-actions"><input id="audioFileInput" type="file" accept="audio/*" multiple hidden><button class="secondary-button" id="addAudioTrack">＋ Add audio</button><button class="primary-button" id="audioPlay">▶ Play</button></div></div>
+  <section class="panel audio-editor-panel"><div class="audio-transport"><button class="transport-button" id="audioStop" title="Stop">■</button><button class="transport-button play-transport" id="audioPlaySmall" title="Play">▶</button><span class="audio-time" id="audioTime">00:00</span><span class="audio-time-separator">/</span><span class="audio-time" id="audioDuration">00:00</span><div class="audio-master-volume"><span>MASTER</span><input id="masterVolume" type="range" min="0" max="1" step="0.01" value="1"></div></div>
+  <div class="audio-ruler"><span>TRACKS</span><div class="ruler-line"><span>0:00</span><span>0:30</span><span>1:00</span><span>1:30</span><span>2:00</span></div></div>
+  <div id="audioTrackList" class="audio-track-list"><div class="audio-empty"><span>♫</span><strong>Your timeline is empty</strong><small>Add one or more audio files to start building your mix.</small><button class="outline-button" id="emptyAddAudio">＋ Import audio files</button></div></div>
+  <div class="audio-timeline-footer"><span id="audioTrackCount">0 tracks</span><span>Audio files stay in this browser session.</span></div></section>
+  <div class="podcast-note"><span>✦</span><div><strong>Getting started</strong><p>Add multiple recordings or music files, then use each track’s volume and mute controls to shape your mix. Export and advanced editing can be added next.</p></div></div>`;
+  document.getElementById('addAudioTrack').addEventListener('click',()=>document.getElementById('audioFileInput').click());
+  document.getElementById('emptyAddAudio').addEventListener('click',()=>document.getElementById('audioFileInput').click());
+  document.getElementById('audioFileInput').addEventListener('change',e=>addAudioFiles(e.target.files));
+  document.getElementById('audioPlay').addEventListener('click',toggleAudioPlayback);
+  document.getElementById('audioPlaySmall').addEventListener('click',toggleAudioPlayback);
+  document.getElementById('audioStop').addEventListener('click',stopAudioPlayback);
+  document.getElementById('masterVolume').addEventListener('input',e=>audioTracks.forEach(t=>{t.audio.volume=Number(e.target.value)*(t.muted?0:t.volume);}));
+  renderAudioTracks();
+}
+function addAudioFiles(files){
+  Array.from(files||[]).forEach(file=>{
+    if(!file.type.startsWith('audio/'))return;
+    const url=URL.createObjectURL(file);
+    const audio=new Audio(url);
+    audio.preload='metadata';
+    const track={id:Date.now().toString()+Math.random().toString(16).slice(2),name:file.name,url,audio,duration:0,volume:1,muted:false};
+    audio.addEventListener('loadedmetadata',()=>{track.duration=Number.isFinite(audio.duration)?audio.duration:0;renderAudioTracks();});
+    audio.addEventListener('error',()=>{});
+    audioTracks.push(track);
+  });
+  document.getElementById('audioFileInput').value='';
+  renderAudioTracks();
+}
+function audioTotalDuration(){return Math.max(0,...audioTracks.map(t=>t.duration||0));}
+function formatAudioTime(seconds){
+  const n=Math.max(0,Math.floor(seconds||0));
+  return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+}
+function renderAudioTracks(){
+  const list=document.getElementById('audioTrackList');
+  if(!list)return;
+  const count=document.getElementById('audioTrackCount');
+  const duration=document.getElementById('audioDuration');
+  if(count)count.textContent=audioTracks.length+' track'+(audioTracks.length===1?'':'s');
+  if(duration)duration.textContent=formatAudioTime(audioTotalDuration());
+  if(!audioTracks.length){
+    list.innerHTML='<div class="audio-empty"><span>♫</span><strong>Your timeline is empty</strong><small>Add one or more audio files to start building your mix.</small><button class="outline-button" id="emptyAddAudio">＋ Import audio files</button></div>';
+    document.getElementById('emptyAddAudio')?.addEventListener('click',()=>document.getElementById('audioFileInput')?.click());
+    return;
+  }
+  const total=Math.max(audioTotalDuration(),30);
+  list.innerHTML=audioTracks.map((t,i)=>{
+    const width=Math.max(8,Math.min(100,(t.duration/total)*100));
+    return `<div class="audio-track-row" data-track="${t.id}"><div class="audio-track-controls"><div class="audio-track-name"><span class="track-number">${String(i+1).padStart(2,'0')}</span><span title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</span></div><div class="track-control-line"><button class="track-toggle ${t.muted?'muted':''}" data-mute="${t.id}">${t.muted?'MUTED':'MUTE'}</button><input aria-label="Track volume" data-volume="${t.id}" type="range" min="0" max="1" step="0.01" value="${t.volume}"><button class="track-remove" data-remove="${t.id}" title="Remove track">×</button></div></div><div class="audio-clip-lane"><div class="audio-clip" style="width:${width}%"><span>♫ ${escapeHtml(t.name)}</span><small>${formatAudioTime(t.duration)}</small></div></div></div>`;
+  }).join('');
+  list.querySelectorAll('[data-mute]').forEach(b=>b.addEventListener('click',()=>{const t=audioTracks.find(x=>x.id===b.dataset.mute);if(t){t.muted=!t.muted;t.audio.volume=t.muted?0:t.volume;renderAudioTracks();}}));
+  list.querySelectorAll('[data-volume]').forEach(input=>input.addEventListener('input',()=>{const t=audioTracks.find(x=>x.id===input.dataset.volume);if(t){t.volume=Number(input.value);t.audio.volume=t.muted?0:t.volume;}}));
+  list.querySelectorAll('[data-remove]').forEach(b=>b.addEventListener('click',()=>removeAudioTrack(b.dataset.remove)));
+}
+function removeAudioTrack(id){
+  const track=audioTracks.find(t=>t.id===id);
+  if(!track)return;
+  track.audio.pause();URL.revokeObjectURL(track.url);
+  audioTracks=audioTracks.filter(t=>t.id!==id);
+  renderAudioTracks();
+}
+function toggleAudioPlayback(){
+  if(!audioTracks.length)return;
+  if(audioPlaying){pauseAudioPlayback();return;}
+  if(audioPosition>=audioTotalDuration())audioPosition=0;
+  audioPlaying=true;audioStartedAt=performance.now()-audioPosition*1000;
+  const master=Number(document.getElementById('masterVolume')?.value??1);
+  audioTracks.forEach(t=>{t.audio.currentTime=Math.min(audioPosition,t.duration||0);t.audio.volume=master*(t.muted?0:t.volume);if(t.duration>audioPosition)t.audio.play().catch(()=>{});});
+  const play=document.getElementById('audioPlay'),small=document.getElementById('audioPlaySmall');
+  if(play)play.textContent='Ⅱ Pause';if(small)small.textContent='Ⅱ';
+  updateAudioClock();
+}
+function pauseAudioPlayback(){
+  audioPlaying=false;audioTracks.forEach(t=>t.audio.pause());
+  if(audioFrame)cancelAnimationFrame(audioFrame);
+  const play=document.getElementById('audioPlay'),small=document.getElementById('audioPlaySmall');
+  if(play)play.textContent='▶ Play';if(small)small.textContent='▶';
+}
+function stopAudioPlayback(){
+  pauseAudioPlayback();audioPosition=0;
+  audioTracks.forEach(t=>{try{t.audio.currentTime=0;}catch(e){}});
+  updateAudioDisplay();
+}
+function updateAudioClock(){
+  if(!audioPlaying)return;
+  audioPosition=Math.min(audioTotalDuration(),(performance.now()-audioStartedAt)/1000);
+  updateAudioDisplay();
+  if(audioPosition>=audioTotalDuration()){stopAudioPlayback();return;}
+  audioFrame=requestAnimationFrame(updateAudioClock);
+}
+function updateAudioDisplay(){
+  const time=document.getElementById('audioTime');
+  if(time)time.textContent=formatAudioTime(audioPosition);
 }
 
 function bindDynamicButtons(){
