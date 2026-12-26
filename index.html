@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#10111b" />
+  <meta name="description" content="CLIPCAST – Your creative production studio." />
+  <title>CLIPCAST — Creative Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="CLIPCAST startsida">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>CLIP<span class="brand-light">CAST</span></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="main-nav" aria-label="Huvudmeny">
+        <button class="nav-link active" data-view="dashboard"><span class="nav-icon">⌂</span>Dashboard</button>
+        <button class="nav-link" data-view="projects"><span class="nav-icon">▦</span>My projects</button>
+        <button class="nav-link" data-view="podcast"><span class="nav-icon">◉</span>Podcast studio</button>
+        <button class="nav-link" data-view="video"><span class="nav-icon">▶</span>Video editor</button>
+        <button class="nav-link" data-view="audio"><span class="nav-icon">≋</span>Audio editor</button>
+        <button class="nav-link" data-view="recording"><span class="nav-icon">●</span>Recording</button>
+        <div class="nav-divider"></div>
+        <div class="workspace-label">LIBRARY</div>
+        <button class="nav-link" data-view="media"><span class="nav-icon">▧</span>Media library</button>
+        <button class="nav-link" data-view="scripts"><span class="nav-icon">▤</span>Script writer</button>
+        <button class="nav-link" data-view="export"><span class="nav-icon">↗</span>Export center</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="storage-card">
+          <div class="storage-top"><span>Storage</span><span>0%</span></div>
+          <div class="storage-track"><span></span></div>
+          <small>Your workspace is ready</small>
+        </div>
+        <button class="nav-link" data-view="settings"><span class="nav-icon">⚙</span>Settings</button>
+        <div class="profile">
+          <div class="avatar">C</div>
+          <div><strong>Creator workspace</strong><small>Free workspace</small></div>
+          <span class="profile-dots">•••</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="Öppna meny">☰</button>
+        <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="breadcrumbTitle">Dashboard</strong></div>
+        <div class="topbar-actions">
+          <button class="icon-button" title="Notifications">♧</button>
+          <button class="help-button">Help center</button>
+          <div class="top-avatar">C</div>
+        </div>
+      </header>
+
+      <section class="content" id="viewRoot">
+        <div class="welcome-row">
+          <div>
+            <div class="eyebrow"><span class="live-dot"></span> YOUR CREATIVE SPACE</div>
+            <h1>Make something<br><span class="gradient-text">worth watching.</span></h1>
+            <p class="welcome-copy">Everything you need to record, edit and publish — all in one studio.</p>
+          </div>
+          <button class="primary-button" id="newProjectBtn"><span>＋</span> New project</button>
+        </div>
+
+        <div class="quick-grid">
+          <button class="quick-card podcast-card" data-view="podcast">
+            <span class="quick-icon">◉</span><span class="quick-arrow">↗</span>
+            <span class="quick-title">Create a podcast</span>
+            <span class="quick-desc">Plan episodes, write scripts and record your voice.</span>
+            <span class="quick-link">Open podcast studio <b>→</b></span>
+          </button>
+          <button class="quick-card video-card" data-view="video">
+            <span class="quick-icon">▶</span><span class="quick-arrow">↗</span>
+            <span class="quick-title">Edit a video</span>
+            <span class="quick-desc">Bring your clips together and shape your story.</span>
+            <span class="quick-link">Open video editor <b>→</b></span>
+          </button>
+          <button class="quick-card record-card" data-view="recording">
+            <span class="quick-icon">●</span><span class="quick-arrow">↗</span>
+            <span class="quick-title">Start recording</span>
+            <span class="quick-desc">Capture a new voice track right in your browser.</span>
+            <span class="quick-link">Open recording studio <b>→</b></span>
+          </button>
+        </div>
+
+        <div class="section-heading">
+          <div><h2>Recent projects</h2><p>Pick up where you left off.</p></div>
+          <button class="text-button" data-view="projects">View all projects <span>→</span></button>
+        </div>
+        <div class="project-grid" id="projectGrid">
+          <div class="empty-project">
+            <div class="empty-icon">✳</div>
+            <strong>Your next great idea starts here.</strong>
+            <span>Create your first project to see it here.</span>
+            <button class="outline-button" id="emptyCreateBtn">＋ Create project</button>
+          </div>
+        </div>
+
+        <div class="bottom-grid">
+          <div class="panel activity-panel">
+            <div class="panel-heading"><div><h3>Workspace activity</h3><p>Your latest creative moves</p></div><span class="panel-menu">•••</span></div>
+            <div class="activity-empty"><span class="activity-symbol">✧</span><span>Activity will appear here as you create.</span></div>
+          </div>
+          <div class="panel tip-panel">
+            <div class="tip-label">CREATOR TIP <span>✦</span></div>
+            <h3>Great stories start with a simple idea.</h3>
+            <p>Start with a short recording or a rough cut. You can shape it into something bigger later.</p>
+            <button class="tip-action" data-view="recording">Try recording <span>→</span></button>
+            <div class="tip-orb"></div>
+          </div>
+        </div>
+        <footer>CLIPCAST <span>·</span> Your creative production studio</footer>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="projectModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="closeModal" aria-label="Stäng">×</button>
+      <div class="eyebrow">LET'S MAKE SOMETHING</div>
+      <h2 id="modalTitle">Create a project</h2>
+      <p>Choose a starting point for your next production.</p>
+      <label for="projectName">Project name</label>
+      <input id="projectName" type="text" placeholder="e.g. Summer podcast episode" maxlength="60" />
+      <label>Project type</label>
+      <div class="type-options">
+        <button class="type-option selected" data-type="Podcast"><span>◉</span><b>Podcast</b><small>Audio & episodes</small></button>
+        <button class="type-option" data-type="Video"><span>▶</span><b>Video</b><small>Clips & editing</small></button>
+        <button class="type-option" data-type="Audio"><span>≋</span><b>Audio</b><small>Sound projects</small></button>
+      </div>
+      <button class="primary-button modal-submit" id="createProjectConfirm">Create project <span>→</span></button>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
