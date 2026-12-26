@@ -168,7 +168,7 @@ function addAudioFiles(files){
     const url=URL.createObjectURL(file);
     const audio=new Audio(url);
     audio.preload='metadata';
-    const track={id:Date.now().toString()+Math.random().toString(16).slice(2),name:file.name,url,audio,duration:0,volume:1,muted:false,waveform:null};
+    const track={id:Date.now().toString()+Math.random().toString(16).slice(2),name:file.name,url,audio,duration:0,offset:0,volume:1,muted:false,waveform:null};
     audio.addEventListener('loadedmetadata',()=>{track.duration=Number.isFinite(audio.duration)?audio.duration:0;renderAudioTracks();});
     createWaveform(file,track);
     audio.addEventListener('error',()=>{});
@@ -204,7 +204,7 @@ function drawAudioWaveforms(){
     track.waveform.forEach((peak,index)=>{const barHeight=Math.max(2,peak*(height*0.82));const x=index*step+(step-barWidth)/2;ctx.fillRect(x,(height-barHeight)/2,barWidth,barHeight);});
   });
 }
-function audioTotalDuration(){return Math.max(0,...audioTracks.map(t=>t.duration||0));}
+function audioTotalDuration(){return Math.max(0,...audioTracks.map(t=>(t.offset||0)+(t.duration||0)));}
 function formatAudioTime(seconds){
   const n=Math.max(0,Math.floor(seconds||0));
   return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
@@ -226,11 +226,13 @@ function renderAudioTracks(){
   const total=Math.max(audioTotalDuration(),30);
   list.innerHTML=audioTracks.map((t,i)=>{
     const width=Math.max(8,Math.min(100,(t.duration/total)*100));
-    return `<div class="audio-track-row" data-track="${t.id}"><div class="audio-track-controls"><div class="audio-track-name"><span class="track-number">${String(i+1).padStart(2,'0')}</span><span title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</span></div><div class="track-control-line"><button class="track-toggle ${t.muted?'muted':''}" data-mute="${t.id}">${t.muted?'MUTED':'MUTE'}</button><input aria-label="Track volume" data-volume="${t.id}" type="range" min="0" max="1" step="0.01" value="${t.volume}"><button class="track-remove" data-remove="${t.id}" title="Remove track">×</button></div></div><div class="audio-clip-lane"><div class="audio-clip" style="width:${width}%"><canvas class="waveform-canvas" data-waveform="${t.id}" aria-label="Waveform for ${escapeHtml(t.name)}"></canvas><span>♫ ${escapeHtml(t.name)}</span><small>${formatAudioTime(t.duration)}</small></div></div></div>`;
+    const left=Math.max(0,Math.min(100-width,((t.offset||0)/total)*100));
+    return `<div class="audio-track-row" data-track="${t.id}"><div class="audio-track-controls"><div class="audio-track-name"><span class="track-number">${String(i+1).padStart(2,'0')}</span><span title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</span></div><div class="track-control-line"><button class="track-toggle ${t.muted?'muted':''}" data-mute="${t.id}">${t.muted?'MUTED':'MUTE'}</button><input aria-label="Track volume" data-volume="${t.id}" type="range" min="0" max="1" step="0.01" value="${t.volume}"><button class="track-remove" data-remove="${t.id}" title="Remove track">×</button></div></div><div class="audio-clip-lane"><div class="audio-clip" data-move="${t.id}" title="Drag to move this clip" style="left:${left}%;width:${width}%"><canvas class="waveform-canvas" data-waveform="${t.id}" aria-label="Waveform for ${escapeHtml(t.name)}"></canvas><span>♫ ${escapeHtml(t.name)}</span><small>${formatAudioTime(t.duration)} · starts ${formatAudioTime(t.offset||0)}</small></div></div></div>`;
   }).join('');
   list.querySelectorAll('[data-mute]').forEach(b=>b.addEventListener('click',()=>{const t=audioTracks.find(x=>x.id===b.dataset.mute);if(t){t.muted=!t.muted;t.audio.volume=t.muted?0:t.volume;renderAudioTracks();}}));
   list.querySelectorAll('[data-volume]').forEach(input=>input.addEventListener('input',()=>{const t=audioTracks.find(x=>x.id===input.dataset.volume);if(t){t.volume=Number(input.value);t.audio.volume=t.muted?0:t.volume;}}));
   list.querySelectorAll('[data-remove]').forEach(b=>b.addEventListener('click',()=>removeAudioTrack(b.dataset.remove)));
+  list.querySelectorAll('[data-move]').forEach(clip=>{clip.addEventListener('pointerdown',event=>{const track=audioTracks.find(x=>x.id===clip.dataset.move);if(!track)return;const lane=clip.parentElement;const startX=event.clientX;const startOffset=track.offset||0;const secondsPerPixel=Math.max(audioTotalDuration(),30)/Math.max(1,lane.clientWidth);clip.setPointerCapture(event.pointerId);const move=e=>{track.offset=Math.max(0,startOffset+(e.clientX-startX)*secondsPerPixel);const scale=Math.max(audioTotalDuration(),30);clip.style.left=Math.min(100,(track.offset/scale)*100)+'%';const small=clip.querySelector('small');if(small)small.textContent=formatAudioTime(track.duration)+' · starts '+formatAudioTime(track.offset);};const end=()=>{clip.removeEventListener('pointermove',move);clip.removeEventListener('pointerup',end);clip.removeEventListener('pointercancel',end);renderAudioTracks();};clip.addEventListener('pointermove',move);clip.addEventListener('pointerup',end);clip.addEventListener('pointercancel',end);});});
   requestAnimationFrame(drawAudioWaveforms);
 }
 function removeAudioTrack(id){
