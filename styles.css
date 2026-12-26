@@ -9,3 +9,6 @@
 
 /* Draggable audio clips */
 .audio-clip-lane{position:relative;overflow:hidden}.audio-clip{position:absolute;top:14px;cursor:grab;touch-action:none;user-select:none}.audio-clip:active{cursor:grabbing}
+
+/* Audio editing controls and selection */
+.audio-seek{flex:1;min-width:55px;max-width:180px;accent-color:#927bff}.audio-edit-button{padding:7px 9px;font-size:10px;white-space:nowrap}.audio-edit-button:disabled{opacity:.35;cursor:not-allowed}.audio-track-row.selected-audio-track{background:rgba(140,114,255,.055)}.audio-clip.selected-audio-clip{outline:2px solid #b5a4ff;outline-offset:2px}.audio-clip{cursor:pointer;touch-action:pan-y}@media(max-width:760px){.audio-transport{flex-wrap:wrap}.audio-seek{order:5;flex-basis:100%;max-width:none}.audio-edit-button{padding:7px 8px}}
