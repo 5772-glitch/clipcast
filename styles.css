@@ -6,3 +6,6 @@
 
 /* Waveform and improved timeline scale */
 .audio-ruler .ruler-line{position:relative;background:repeating-linear-gradient(to right,transparent 0,transparent calc(12.5% - 1px),#303348 calc(12.5% - 1px),#303348 12.5%)}.audio-ruler .ruler-line span{position:relative;z-index:1;background:#141622;padding:0 3px;font-variant-numeric:tabular-nums}.audio-clip{position:relative;isolation:isolate;background:linear-gradient(110deg,rgba(64,53,104,.82),rgba(41,62,99,.82))}.waveform-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.85}.audio-clip span,.audio-clip small{position:relative;z-index:1;text-shadow:0 1px 3px #201936}
+
+/* Draggable audio clips */
+.audio-clip-lane{position:relative;overflow:hidden}.audio-clip{position:absolute;top:14px;cursor:grab;touch-action:none;user-select:none}.audio-clip:active{cursor:grabbing}
